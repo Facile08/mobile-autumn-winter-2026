@@ -47,6 +47,13 @@ UI: число по центру; кнопки Increment / Decrement / Reset.
 - [x] Просмотр списка постов (`SPECS/lab-posts.md`)
 - [x] Просмотр одного поста (`SPECS/lab-post-view.md`)
 
+## Пара 4
+
+- [x] POST поста (`createPost` в api.ts)
+- [x] CreatePostScreen: два поля → публикация
+- [x] После успеха пост виден в списке
+- Чем пользовался (ИИ / сам): Gemini
+
 ## Пара 5
 
 - [x] PUT поста (`updatePost` в api.ts)

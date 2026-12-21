@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 const BASE_URL = 'http://185.233.185.109:8080/api/v1';
+const MY_POSTS_KEY = 'myCreatedPostIds';
 
 export type Post = {
   id: number;
@@ -82,7 +83,6 @@ export async function getPost(id: number): Promise<Post> {
   return res.json();
 }
 
-// Создание поста (с передачей JWT-токена)
 export async function createPost(payload: PostPayload): Promise<Post> {
   const headers = await getAuthHeaders();
 
@@ -100,7 +100,21 @@ export async function createPost(payload: PostPayload): Promise<Post> {
     throw new Error(data.message || data.error || `Ошибка создания поста (${res.status})`);
   }
 
+  // Сохраняем ID созданного поста в локальный список
+  const raw = await AsyncStorage.getItem(MY_POSTS_KEY);
+  const myIds: number[] = raw ? JSON.parse(raw) : [];
+  if (!myIds.includes(data.id)) {
+    myIds.push(data.id);
+    await AsyncStorage.setItem(MY_POSTS_KEY, JSON.stringify(myIds));
+  }
+
   return data;
+}
+
+export async function isMyPostLocal(postId: number): Promise<boolean> {
+  const raw = await AsyncStorage.getItem(MY_POSTS_KEY);
+  const myIds: number[] = raw ? JSON.parse(raw) : [];
+  return myIds.includes(postId);
 }
 
 // Обновление поста (с передачей JWT-токена)
@@ -108,7 +122,7 @@ export async function updatePost(id: number, payload: PostPayload): Promise<Post
   const headers = await getAuthHeaders();
 
   const res = await fetch(`${BASE_URL}/posts/${id}`, {
-    method: 'PUT', // или 'PATCH', если ваш бэкенд использует частичное обновление
+    method: 'PUT',
     headers,
     body: JSON.stringify(payload),
   });
@@ -117,6 +131,9 @@ export async function updatePost(id: number, payload: PostPayload): Promise<Post
   if (!res.ok) {
     if (res.status === 401) {
       throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+    }
+    if (res.status === 403) {
+      throw new Error('Вы не можете редактировать чужой пост.');
     }
     throw new Error(data.message || data.error || `Ошибка обновления поста (${res.status})`);
   }
@@ -134,8 +151,10 @@ export async function deletePost(id: number): Promise<void> {
     if (res.status === 401) {
       throw new Error('Сессия истекла. Войдите в аккаунт заново.');
     }
+    if (res.status === 403) {
+      throw new Error('Вы не можете удалить чужой пост.');
+    }
 
-    // Пытаемся прочитать JSON с ошибкой, если сервер его прислал
     let errorMessage = `Ошибка удаления поста (${res.status})`;
     try {
       const data = await res.json();
