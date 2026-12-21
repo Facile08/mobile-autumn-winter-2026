@@ -54,7 +54,9 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
-  const modelRef = useRef<LanguageModel | null>(null);
+  //const modelRef = useRef<LanguageModel | null>(null);
+  type LlamaModel = ReturnType<typeof llama.languageModel>;
+  const modelRef = useRef<LlamaModel | null>(null);
   const llamaPathRef = useRef<string | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const isInitializingRef = useRef(false);
@@ -104,6 +106,7 @@ const enableLlama = useCallback(async () => {
     return () => {
       abortRef.current?.abort();
       void modelRef.current?.unload();
+      modelRef.current = null;
     };
   }, [enableLlama]);
 
@@ -214,13 +217,24 @@ const enableLlama = useCallback(async () => {
         }
       }
     } catch (e) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        setMessages((current) =>
+          current.filter((m) => !(m.id === assistantId && m.content.trim() === '')),
+        );
+        return;
+      }
       updateAssistant(assistantId, e instanceof Error ? e.message : 'Something went wrong');
     } finally {
       setSending(false);
       abortRef.current = null;
     }
   }, [input, messages, sending, status, updateAssistant]);
+
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setSending(false);
+  }, []);
 
   const canSend = input.trim() !== '' && !sending && status.kind === 'ready';
   const isBusy =
@@ -292,13 +306,19 @@ const enableLlama = useCallback(async () => {
           editable={status.kind === 'ready' && !sending}
           multiline
         />
-        <Pressable
-          style={[styles.send, !canSend && styles.sendDisabled]}
-          onPress={() => void send()}
-          disabled={!canSend}
-        >
-          <Text style={styles.sendText}>{sending ? '…' : 'Send'}</Text>
-        </Pressable>
+        {sending ? (
+          <Pressable style={styles.stop} onPress={stop}>
+            <Text style={styles.stopText}>Stop</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            style={[styles.send, !canSend && styles.sendDisabled]}
+            onPress={() => void send()}
+            disabled={!canSend}
+          >
+            <Text style={styles.sendText}>Send</Text>
+          </Pressable>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -331,6 +351,16 @@ const styles = StyleSheet.create({
   bannerErr: {
     color: colors.error,
     fontSize: 13,
+  },
+  stop: {
+    backgroundColor: colors.error,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  stopText: {
+    color: colors.background,
+    fontWeight: '700',
   },
   clearBtnText: {
     color: colors.textSecondary,
