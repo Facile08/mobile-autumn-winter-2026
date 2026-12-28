@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,103 +9,80 @@ import {
   Modal,
   TextInput,
   Alert,
-} from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getPosts, createPost, Post } from "../src/api";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
-import { useAuth } from "../src/context/AuthContext";
-
-const MY_POSTS_KEY = "myCreatedPostIds";
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useAuthStore } from "../src/store/authStore";
+import { usePostsStore } from '../src/store/postsStore';
+import { useAppTheme } from '../theme/useAppTheme';
 
 export default function PostsScreen() {
-  const { user, isAuthenticated } = useAuth();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [myLocalIds, setMyLocalIds] = useState<number[]>([]);
-  const [onlyMine, setOnlyMine] = useState(false);
+  // Селекторы authStore
+  const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.token);
+  const logout = useAuthStore((state) => state.logout);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Селекторы postsStore
+  const posts = usePostsStore((state) => state.posts);
+  const myLocalIds = usePostsStore((state) => state.myLocalIds);
+  const loading = usePostsStore((state) => state.loading);
+  const error = usePostsStore((state) => state.error);
+  const fetchPosts = usePostsStore((state) => state.fetchPosts);
+  const addPost = usePostsStore((state) => state.addPost);
+
+  const [onlyMine, setOnlyMine] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Состояния для модального окна создания поста
+  // Состояния модального окна создания
   const [modalVisible, setModalVisible] = useState(false);
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
   const [creating, setCreating] = useState(false);
 
   const navigation = useNavigation<any>();
+  const theme = useAppTheme();
 
-  async function load(showLoader = true) {
-    if (showLoader) setLoading(true);
-    setError(null);
-    try {
-      const [data, rawLocalIds] = await Promise.all([
-        getPosts(),
-        AsyncStorage.getItem(MY_POSTS_KEY),
-      ]);
-      setPosts(data);
-      setMyLocalIds(rawLocalIds ? JSON.parse(rawLocalIds) : []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось загрузить");
-    } finally {
-      if (showLoader) setLoading(false);
-    }
-  }
+  // Загружаем посты при первом открытии экрана
+  useEffect(() => {
+    fetchPosts();
+  }, [fetchPosts]);
 
-  // Обновляем список при каждом фокусе на экране
-  useFocusEffect(
-    useCallback(() => {
-      load(posts.length === 0);
-    }, [posts.length]),
-  );
-
-  // Фильтруем посты в зависимости от выбранного режима
   const visiblePosts = useMemo(() => {
     if (!onlyMine) return posts;
-    if (!isAuthenticated || !user) return [];
-
-    return posts.filter(
-      (item) =>
-        myLocalIds.includes(item.id),
-    );
-  }, [onlyMine, posts, isAuthenticated, user, myLocalIds]);
+    if (!token || !user) return [];
+    return posts.filter((item) => myLocalIds.includes(item.id));
+  }, [onlyMine, posts, token, user, myLocalIds]);
 
   async function handleCreate() {
     if (!title.trim() || !content.trim()) {
-      Alert.alert("Ошибка", "Заполните заголовок и текст поста");
+      Alert.alert('Ошибка', 'Заполните заголовок и текст поста');
       return;
     }
 
     setCreating(true);
     try {
-      const newPost = await createPost({
+      await addPost({
         title: title.trim(),
         content: content.trim(),
       });
-      setPosts((prev) => [newPost, ...prev]);
-      setMyLocalIds((prev) =>
-        prev.includes(newPost.id) ? prev : [...prev, newPost.id],
-      );
-      setTitle("");
-      setContent("");
+      setTitle('');
+      setContent('');
       setModalVisible(false);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Не удалось создать пост";
-      if (msg.includes("авторизованы") || msg.includes("Сессия истекла")) {
+      const msg = e instanceof Error ? e.message : 'Не удалось создать пост';
+      if (msg.includes('авторизованы') || msg.includes('Сессия истекла')) {
         setModalVisible(false);
-        Alert.alert("Требуется вход", msg, [
-          { text: "Отмена", style: "cancel" },
-          { text: "Войти", onPress: () => navigation.navigate("Login") },
+        Alert.alert('Требуется вход', msg, [
+          { text: 'ОК', onPress: () => logout() },
         ]);
       } else {
-        Alert.alert("Ошибка", msg);
+        Alert.alert('Ошибка', msg);
       }
     } finally {
       setCreating(false);
     }
   }
 
-  if (loading) {
+  if (loading && posts.length === 0) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" />
@@ -113,24 +90,25 @@ export default function PostsScreen() {
     );
   }
 
-  if (error) {
+  if (error && posts.length === 0) {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>{error}</Text>
-        <Pressable style={styles.btn} onPress={() => load()}>
+        <Pressable style={styles.btn} onPress={() => fetchPosts()}>
           <Text style={styles.btnText}>Повторить</Text>
         </Pressable>
       </View>
     );
   }
 
-  return (
-    <View style={styles.container}>
+   return (
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <FlatList
+        style={{ backgroundColor: theme.bg }}
         refreshing={refreshing}
         onRefresh={async () => {
           setRefreshing(true);
-          await load(false);
+          await fetchPosts(true);
           setRefreshing(false);
         }}
         data={visiblePosts}
@@ -138,67 +116,58 @@ export default function PostsScreen() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            {isAuthenticated ? (
-              <>
-                <Pressable
-                  style={styles.createBtn}
-                  onPress={() => setModalVisible(true)}
-                >
-                  <Text style={styles.btnText}>+ Новый пост</Text>
-                </Pressable>
+            <Pressable
+              style={[styles.createBtn, { backgroundColor: theme.btnBg }]}
+              onPress={() => setModalVisible(true)}
+            >
+              <Text style={[styles.btnText, { color: theme.btnText }]}>
+                + Новый пост
+              </Text>
+            </Pressable>
 
-                {/* Переключатель фильтра "Все" / "Только мои" */}
-                <View style={styles.filterRow}>
-                  <Pressable
-                    style={[
-                      styles.filterTab,
-                      !onlyMine && styles.filterTabActive,
-                    ]}
-                    onPress={() => setOnlyMine(false)}
-                  >
-                    <Text
-                      style={[
-                        styles.filterText,
-                        !onlyMine && styles.filterTextActive,
-                      ]}
-                    >
-                      Все посты
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={[
-                      styles.filterTab,
-                      onlyMine && styles.filterTabActive,
-                    ]}
-                    onPress={() => setOnlyMine(true)}
-                  >
-                    <Text
-                      style={[
-                        styles.filterText,
-                        onlyMine && styles.filterTextActive,
-                      ]}
-                    >
-                      Только мои
-                    </Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
+            <View style={[styles.filterRow, { backgroundColor: theme.card }]}>
               <Pressable
-                style={[styles.createBtn, styles.loginPromptBtn]}
-                onPress={() => navigation.navigate("Login")}
+                style={[
+                  styles.filterTab,
+                  !onlyMine && { backgroundColor: theme.darkMode ? '#27272a' : '#111111' },
+                ]}
+                onPress={() => setOnlyMine(false)}
               >
-                <Text style={styles.loginPromptText}>
-                  Войдите, чтобы создать пост
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: !onlyMine ? theme.text : theme.muted },
+                    !onlyMine && styles.filterTextActive,
+                  ]}
+                >
+                  Все посты
                 </Text>
               </Pressable>
-            )}
+
+              <Pressable
+                style={[
+                  styles.filterTab,
+                  onlyMine && { backgroundColor: theme.darkMode ? '#27272a' : '#111111' },
+                ]}
+                onPress={() => setOnlyMine(true)}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: onlyMine ? theme.text : theme.muted },
+                    onlyMine && styles.filterTextActive,
+                  ]}
+                >
+                  Только мои
+                </Text>
+              </Pressable>
+            </View>
+
           </View>
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {onlyMine ? "У вас пока нет своих постов" : "Постов нет"}
+          <Text style={[styles.empty, { color: theme.text }]}>
+            {onlyMine ? 'У вас пока нет своих постов' : 'Постов нет'}
           </Text>
         }
         renderItem={({ item }) => {
@@ -211,15 +180,19 @@ export default function PostsScreen() {
 
           return (
             <Pressable
-              style={styles.card}
-              onPress={() => navigation.navigate("PostView", { id: item.id })}
+              style={[styles.card, { backgroundColor: theme.card }]}
+              onPress={() => navigation.navigate('PostView', { id: item.id })}
             >
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.content}>{item.content}</Text>
+              <Text style={[styles.title, { color: theme.text }]}>
+                {item.title}
+              </Text>
+              <Text style={[styles.content, { color: theme.subtext }]}>
+                {item.content}
+              </Text>
               {item.created_at && (
-                <Text style={styles.date}>
-                  {new Date(item.created_at).toLocaleString("ru-RU")}
-                  {isEdited ? " (ред.)" : ""}
+                <Text style={[styles.date, { color: theme.muted }]}>
+                  {new Date(item.created_at).toLocaleString('ru-RU')}
+                  {isEdited ? ' (ред.)' : ''}
                 </Text>
               )}
             </Pressable>
@@ -227,23 +200,41 @@ export default function PostsScreen() {
         }}
       />
 
-      {/* Модальное окно создания поста */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Новый пост</Text>
+          <View style={[styles.modalCard, { backgroundColor: theme.card }]}>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>
+              Новый пост
+            </Text>
 
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.bg,
+                  borderColor: theme.border,
+                  color: theme.text,
+                },
+              ]}
               placeholder="Заголовок"
+              placeholderTextColor={theme.muted}
               value={title}
               onChangeText={setTitle}
               editable={!creating}
             />
 
             <TextInput
-              style={[styles.input, styles.textArea]}
+              style={[
+                styles.input,
+                styles.textArea,
+                {
+                  backgroundColor: theme.bg,
+                  borderColor: theme.border,
+                  color: theme.text,
+                },
+              ]}
               placeholder="Текст поста"
+              placeholderTextColor={theme.muted}
               value={content}
               onChangeText={setContent}
               multiline
@@ -253,20 +244,22 @@ export default function PostsScreen() {
 
             <View style={styles.modalActions}>
               <Pressable
-                style={[styles.btn, styles.cancelBtn]}
+                style={[styles.btn, { backgroundColor: theme.cancelBg }]}
                 onPress={() => setModalVisible(false)}
                 disabled={creating}
               >
-                <Text style={styles.cancelBtnText}>Отмена</Text>
+                <Text style={[styles.cancelBtnText, { color: theme.text }]}>
+                  Отмена
+                </Text>
               </Pressable>
 
               <Pressable
-                style={styles.btn}
+                style={[styles.btn, { backgroundColor: theme.btnBg }]}
                 onPress={handleCreate}
                 disabled={creating}
               >
-                <Text style={styles.btnText}>
-                  {creating ? "Сохранение..." : "Создать"}
+                <Text style={[styles.btnText, { color: theme.btnText }]}>
+                  {creating ? 'Сохранение...' : 'Создать'}
                 </Text>
               </Pressable>
             </View>
@@ -278,35 +271,24 @@ export default function PostsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
+  container: { flex: 1, backgroundColor: '#fff' },
   center: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
+    justifyContent: 'center',
+    alignItems: 'center',
     padding: 24,
   },
   list: { padding: 16, gap: 12 },
   headerBlock: { gap: 10, marginBottom: 4 },
   createBtn: {
-    backgroundColor: "#111",
+    backgroundColor: '#111',
     paddingVertical: 12,
     borderRadius: 10,
-    alignItems: "center",
+    alignItems: 'center',
   },
-  loginPromptBtn: {
-    backgroundColor: "#f4f4f5",
-    borderWidth: 1,
-    borderColor: "#e4e4e7",
-  },
-  loginPromptText: {
-    color: "#111",
-    fontWeight: "600",
-  },
-
-  // Стили переключателя фильтра
   filterRow: {
-    flexDirection: "row",
-    backgroundColor: "#f4f4f5",
+    flexDirection: 'row',
+    backgroundColor: '#f4f4f5',
     borderRadius: 10,
     padding: 4,
     gap: 4,
@@ -315,55 +297,51 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 8,
     borderRadius: 8,
-    alignItems: "center",
+    alignItems: 'center',
   },
   filterTabActive: {
-    backgroundColor: "#fff",
-    shadowColor: "#000",
+    backgroundColor: '#fff',
+    shadowColor: '#000',
     shadowOpacity: 0.06,
     shadowRadius: 4,
     elevation: 1,
   },
   filterText: {
     fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
+    fontWeight: '500',
   },
   filterTextActive: {
-    color: "#111",
-    fontWeight: "700",
+    fontWeight: '700',
   },
-
-  card: { backgroundColor: "#f4f4f5", borderRadius: 12, padding: 14 },
-  title: { fontSize: 17, fontWeight: "700", marginBottom: 4 },
-  content: { fontSize: 15, color: "#333" },
-  date: { fontSize: 12, color: "#888", marginTop: 8 },
-  error: { color: "#c00", marginBottom: 12, textAlign: "center" },
-  empty: { textAlign: "center", color: "#888", marginTop: 40 },
+  card: { backgroundColor: '#f4f4f5', borderRadius: 12, padding: 14 },
+  title: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
+  content: { fontSize: 15, color: '#333' },
+  date: { fontSize: 12, color: '#888', marginTop: 8 },
+  error: { color: '#c00', marginBottom: 12, textAlign: 'center' },
+  empty: { textAlign: 'center', color: '#888', marginTop: 40 },
   btn: {
-    backgroundColor: "#111",
+    backgroundColor: '#111',
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 10,
   },
-  btnText: { color: "#fff", fontWeight: "600" },
-  // Стили модального окна
+  btnText: { color: '#fff', fontWeight: '600' },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
     padding: 16,
   },
   modalCard: {
-    backgroundColor: "#fff",
+    backgroundColor: '#fff',
     borderRadius: 16,
     padding: 20,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 4 },
+  modalTitle: { fontSize: 18, fontWeight: '700', marginBottom: 4 },
   input: {
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: '#ddd',
     borderRadius: 10,
     padding: 12,
     fontSize: 15,
@@ -372,16 +350,16 @@ const styles = StyleSheet.create({
     height: 110,
   },
   modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
     gap: 10,
     marginTop: 8,
   },
   cancelBtn: {
-    backgroundColor: "#e4e4e7",
+    backgroundColor: '#e4e4e7',
   },
   cancelBtnText: {
-    color: "#111",
-    fontWeight: "600",
+    color: '#111',
+    fontWeight: '600',
   },
 });
