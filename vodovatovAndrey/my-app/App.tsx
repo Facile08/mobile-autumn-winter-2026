@@ -16,6 +16,7 @@ import EditPostScreen from "./screens/EditPostScreen";
 import LoginScreen from "./screens/auth/LoginScreen";
 import RegisterScreen from "./screens/auth/RegisterScreen";
 import { AuthResponse } from "./services/authApi";
+import ChatScreen from "./screens/ChatScreen";
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -136,6 +137,16 @@ function MainApp({ onLogout }: { onLogout: () => void }) {
         options={{
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="information-circle" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="ИИ-чат"
+        component={ChatScreen}
+        options={{
+          title: "ИИ-чат",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="chatbubbles" color={color} size={size} />
           ),
         }}
       />
