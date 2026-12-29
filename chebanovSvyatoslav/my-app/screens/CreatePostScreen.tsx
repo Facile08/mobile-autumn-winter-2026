@@ -12,10 +12,11 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
-import { createPost } from '../api';
+import { usePostsStore } from '../store/postsStore';
 
 export default function CreatePostScreen() {
   const navigation = useNavigation();
+  const addPost = usePostsStore((s) => s.addPost);
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -27,8 +28,7 @@ export default function CreatePostScreen() {
     if (!canSubmit) return;
     try {
       setSubmitting(true);
-      const created = await createPost(title.trim(), content.trim());
-      Alert.alert('Готово', `Пост #${created.id} создан`);
+      await addPost(title.trim(), content.trim());
       setTitle('');
       setContent('');
       navigation.goBack();

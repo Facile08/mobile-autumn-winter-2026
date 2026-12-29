@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,10 +8,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { getPosts, isMine, Post } from '../api';
+import { isMine } from '../api';
+import { usePostsStore } from '../store/postsStore';
 
 type RootStackParamList = {
   PostView: { id: number };
@@ -23,40 +24,24 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export default function PostsScreen() {
   const navigation = useNavigation<Nav>();
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
+  const posts = usePostsStore((s) => s.posts);
+  const loading = usePostsStore((s) => s.loading);
+  const error = usePostsStore((s) => s.error);
+  const fetchPosts = usePostsStore((s) => s.fetchPosts);
+
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const data = await getPosts();
-      setPosts(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Неизвестная ошибка');
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      (async () => {
-        setLoading(true);
-        await load();
-        setLoading(false);
-      })();
-    }, [load])
-  );
+  useEffect(() => {
+    fetchPosts();
+  }, [fetchPosts]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await fetchPosts();
     setRefreshing(false);
   };
 
-  // --- Состояния загрузки / ошибки / пустоты ---
-
-  if (loading) {
+  if (loading && posts.length === 0) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#2f95dc" />
@@ -65,11 +50,11 @@ export default function PostsScreen() {
     );
   }
 
-  if (error) {
+  if (error && posts.length === 0) {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>Ошибка: {error}</Text>
-        <Pressable style={styles.retryBtn} onPress={onRefresh}>
+        <Pressable style={styles.retryBtn} onPress={fetchPosts}>
           <Text style={styles.retryText}>Повторить</Text>
         </Pressable>
       </View>
@@ -110,7 +95,6 @@ export default function PostsScreen() {
         />
       )}
 
-      {/* FAB — плавающая кнопка создания */}
       <Pressable
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         onPress={() => navigation.navigate('CreatePost')}
@@ -194,10 +178,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   fabPressed: { opacity: 0.85 },
-  fabText: {
-    color: '#fff',
-    fontSize: 32,
-    fontWeight: '700',
-    lineHeight: 34,
-  },
+  fabText: { color: '#fff', fontSize: 32, fontWeight: '700', lineHeight: 34 },
 });

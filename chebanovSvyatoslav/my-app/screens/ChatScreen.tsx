@@ -11,17 +11,16 @@ import {
   View,
 } from 'react-native';
 import { streamText, generateText } from 'ai';
-import { llama, downloadModel, isModelDownloaded } from '@react-native-ai/llama';
+import { llama } from '@react-native-ai/llama';
 
-const MODEL_ID = 'Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf';
+// Путь к файлу, который ты закинул через adb push
+const MODEL_PATH = '/sdcard/Android/data/com.anonymous.myapp/files/qwen2.5-0.5b-instruct-q4_k_m.gguf';
 
 type Msg = { id: string; role: 'user' | 'assistant'; text: string };
-
-type Status = 'downloading' | 'loading' | 'ready' | 'error';
+type Status = 'loading' | 'ready' | 'error';
 
 export default function ChatScreen() {
-  const [status, setStatus] = useState<Status>('downloading');
-  const [progress, setProgress] = useState(0);
+  const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -29,40 +28,33 @@ export default function ChatScreen() {
 
   const modelRef = useRef<any>(null);
 
-  // Автозагрузка модели при монтировании
   useEffect(() => {
     let cancelled = false;
 
     async function init() {
       try {
-        setStatus('downloading');
+        setStatus('loading');
         setError(null);
 
-        const already = await isModelDownloaded(MODEL_ID);
-        let path: string;
+        console.log('MODEL PATH:', MODEL_PATH);
+        console.log('BEFORE PREPARE');
 
-        if (already) {
-          setProgress(100);
-        } else {
-          path = await downloadModel(MODEL_ID, (p: any) => {
-            if (!cancelled) setProgress(p.percentage ?? 0);
-          });
-        }
-
-        if (cancelled) return;
-
-        setStatus('loading');
-        const model = llama.languageModel(MODEL_ID);
+        const model = llama.languageModel(MODEL_PATH);
         await model.prepare();
+
+        console.log('AFTER PREPARE');
 
         if (cancelled) return;
 
         modelRef.current = model;
         setStatus('ready');
       } catch (e) {
+        console.error('PREPARE ERROR:', e);
         if (!cancelled) {
           setStatus('error');
-          setError(e instanceof Error ? e.message : 'Не удалось загрузить модель');
+          setError(
+            e instanceof Error ? e.message : 'Не удалось загрузить модель'
+          );
         }
       }
     }
@@ -111,7 +103,6 @@ export default function ChatScreen() {
         }
       }
 
-      // Fallback: если стрим пустой — пробуем generateText
       if (!gotText) {
         const { text: answer } = await generateText({
           model,
@@ -119,14 +110,19 @@ export default function ChatScreen() {
           messages: history as any,
         });
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, text: answer } : m))
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, text: answer } : m
+          )
         );
       }
     } catch (e) {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantId
-            ? { ...m, text: `Ошибка: ${e instanceof Error ? e.message : 'неизвестно'}` }
+            ? {
+                ...m,
+                text: `Ошибка: ${e instanceof Error ? e.message : 'неизвестно'}`,
+              }
             : m
         )
       );
@@ -135,17 +131,11 @@ export default function ChatScreen() {
     }
   }
 
-  // --- UI ---
-
-  if (status === 'downloading' || status === 'loading') {
+  if (status === 'loading') {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#2f95dc" />
-        <Text style={styles.statusText}>
-          {status === 'downloading'
-            ? `Скачивание модели: ${Math.round(progress)}%`
-            : 'Загрузка модели в память...'}
-        </Text>
+        <Text style={styles.statusText}>Загрузка модели в память...</Text>
       </View>
     );
   }
@@ -154,16 +144,6 @@ export default function ChatScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.errorText}>Ошибка: {error}</Text>
-        <Pressable
-          style={styles.retryBtn}
-          onPress={() => {
-            setStatus('downloading');
-            setError(null);
-            // перезапуск через изменение ключа или просто reload
-          }}
-        >
-          <Text style={styles.retryText}>Перезапустить</Text>
-        </Pressable>
       </View>
     );
   }
@@ -174,7 +154,9 @@ export default function ChatScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.banner}>
-        <Text style={styles.bannerText}>On-device · Llama (Qwen 0.5B)</Text>
+        <Text style={styles.bannerText}>
+          On-device · Llama (Qwen2.5 0.5B)
+        </Text>
       </View>
 
       <FlatList
@@ -209,7 +191,10 @@ export default function ChatScreen() {
           editable={!sending}
         />
         <Pressable
-          style={[styles.sendBtn, (sending || !input.trim()) && styles.sendDisabled]}
+          style={[
+            styles.sendBtn,
+            (sending || !input.trim()) && styles.sendDisabled,
+          ]}
           onPress={send}
           disabled={sending || !input.trim()}
         >
@@ -230,14 +215,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   statusText: { marginTop: 12, fontSize: 16, color: '#666' },
-  errorText: { color: '#c0392b', fontSize: 16, textAlign: 'center', marginBottom: 16 },
-  retryBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: '#3498db',
-    borderRadius: 10,
+  errorText: {
+    color: '#c0392b',
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 16,
   },
-  retryText: { color: '#fff', fontWeight: '600' },
   banner: {
     backgroundColor: '#e8f4f8',
     paddingVertical: 8,

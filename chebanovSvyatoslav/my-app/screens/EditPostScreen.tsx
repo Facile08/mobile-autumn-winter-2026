@@ -9,40 +9,24 @@ import {
   View,
 } from 'react-native';
 
-import { getPost, updatePost } from '../api';
+import { usePostsStore } from '../store/postsStore';
 
 export default function EditPostScreen({ route, navigation }: any) {
   const id = route.params.id as number;
 
+  const post = usePostsStore((s) => s.posts.find((p) => p.id === id));
+  const editPost = usePostsStore((s) => s.editPost);
+
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const post = await getPost(id);
-        if (!cancelled) {
-          setTitle(post.title);
-          setContent(post.content);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Не удалось загрузить');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+    if (post) {
+      setTitle(post.title);
+      setContent(post.content);
+    }
+  }, [post]);
 
   const canSave = title.trim() !== '' && content.trim() !== '' && !saving;
 
@@ -50,8 +34,7 @@ export default function EditPostScreen({ route, navigation }: any) {
     if (!canSave) return;
     setSaving(true);
     try {
-      await updatePost(id, title.trim(), content.trim());
-      Alert.alert('Готово', 'Пост обновлён');
+      await editPost(id, title.trim(), content.trim());
       navigation.goBack();
     } catch (e) {
       Alert.alert('Ошибка', e instanceof Error ? e.message : 'Не удалось сохранить');
@@ -60,18 +43,10 @@ export default function EditPostScreen({ route, navigation }: any) {
     }
   }
 
-  if (loading) {
+  if (!post) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.error}>{error}</Text>
+        <Text style={styles.error}>Пост не найден</Text>
         <Pressable style={styles.btn} onPress={() => navigation.goBack()}>
           <Text style={styles.btnText}>Назад</Text>
         </Pressable>
@@ -86,6 +61,7 @@ export default function EditPostScreen({ route, navigation }: any) {
         placeholder="Заголовок (оставь фамилию)"
         value={title}
         onChangeText={setTitle}
+        editable={!saving}
       />
       <TextInput
         style={[styles.input, styles.multiline]}
@@ -93,13 +69,18 @@ export default function EditPostScreen({ route, navigation }: any) {
         value={content}
         onChangeText={setContent}
         multiline
+        editable={!saving}
       />
       <Pressable
         style={[styles.btn, !canSave && styles.btnDisabled]}
         onPress={onSave}
         disabled={!canSave}
       >
-        <Text style={styles.btnText}>{saving ? 'Сохранение…' : 'Сохранить'}</Text>
+        {saving ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.btnText}>Сохранить</Text>
+        )}
       </Pressable>
     </View>
   );
