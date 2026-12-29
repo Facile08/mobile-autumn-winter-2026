@@ -27,3 +27,12 @@
 - [x] streamText + fallback generateText
 - [x] SPECS/lab-chat-llama.md
 - Чем пользовался (ИИ / сам): ИИ + сам
+
+## Пара 7
+
+- [x] zustand: store/authStore.ts (persist в AsyncStorage)
+- [x] store/postsStore.ts: fetch / add / edit / remove
+- [x] Навигация по token из стора, экран загрузки до гидрации
+- [x] Селекторы вместо useStore() целиком
+- [x] SPECS/lab-auth-store.md, SPECS/lab-posts-store.md
+- Чем пользовался (ИИ / сам): ИИ + сам

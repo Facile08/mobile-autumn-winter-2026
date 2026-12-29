@@ -1,6 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -8,46 +7,35 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 
-import { getPost, deletePost, isMine, Post } from '../api';
+import { isMine } from '../api';
+import { usePostsStore } from '../store/postsStore';
 
 export default function PostViewScreen({ route, navigation }: any) {
   const id = route.params.id as number;
 
-  const [post, setPost] = useState<Post | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const post = usePostsStore((s) => s.posts.find((p) => p.id === id));
+  const removePost = usePostsStore((s) => s.removePost);
+
   const [deleting, setDeleting] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      (async () => {
-        setLoading(true);
-        setError(null);
-        try {
-          const data = await getPost(id);
-          if (!cancelled) setPost(data);
-        } catch (e) {
-          if (!cancelled) {
-            setError(e instanceof Error ? e.message : 'Ошибка');
-          }
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [id])
-  );
+  if (!post) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.error}>Пост не найден</Text>
+      </View>
+    );
+  }
 
   function onPressDelete() {
-    if (!post || deleting) return;
+    if (deleting) return;
     Alert.alert('Удалить пост?', 'Точно удалить?', [
       { text: 'Отмена', style: 'cancel' },
-      { text: 'Удалить', style: 'destructive', onPress: () => onDelete(post.id) },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: () => onDelete(post!.id),
+      },
     ]);
   }
 
@@ -55,28 +43,12 @@ export default function PostViewScreen({ route, navigation }: any) {
     if (deleting) return;
     setDeleting(true);
     try {
-      await deletePost(postId);
+      await removePost(postId);
       navigation.goBack();
     } catch (e) {
       Alert.alert('Ошибка', e instanceof Error ? e.message : 'Не удалось удалить');
       setDeleting(false);
     }
-  }
-
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2f95dc" />
-      </View>
-    );
-  }
-
-  if (error || !post) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.error}>Ошибка: {error ?? 'Пост не найден'}</Text>
-      </View>
-    );
   }
 
   return (

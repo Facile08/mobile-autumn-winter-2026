@@ -10,29 +10,40 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useAuthStore } from '../store/authStore';
 
 export default function AuthScreen() {
-  // Переключатель режима: true = Вход, false = Регистрация
+  const login = useAuthStore((s) => s.login);
+  const register = useAuthStore((s) => s.register);
+
   const [isLogin, setIsLogin] = useState<boolean>(true);
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!email.trim() || !password.trim() || (!isLogin && !name.trim())) {
       Alert.alert('Ошибка', 'Пожалуйста, заполните все поля');
       return;
     }
-    if (isLogin) {
-      Alert.alert('Успешный вход (заглушка)', `Добро пожаловать, ${email}!`);
-    } else {
+
+    setBusy(true);
+    try {
+      if (isLogin) {
+        await login(email.trim(), password);
+      } else {
+        await register(name.trim() || email.trim(), password);
+      }
+      // Навигация переключится сама, потому что token изменится в сторе
+    } catch (e) {
       Alert.alert(
-        'Регистрация завершена (заглушка)',
-        `Аккаунт для ${name} (${email}) создан!`
+        'Ошибка',
+        e instanceof Error ? e.message : 'Не удалось выполнить вход'
       );
+    } finally {
+      setBusy(false);
     }
-    // Очищаем пароль после отправки
-    setPassword('');
   };
 
   const toggleMode = () => {
@@ -58,7 +69,6 @@ export default function AuthScreen() {
         </Text>
 
         <View style={styles.form}>
-          {/* Поле "Имя" показываем только при регистрации */}
           {!isLogin && (
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Имя</Text>
@@ -69,12 +79,13 @@ export default function AuthScreen() {
                 placeholder="Введите ваше имя"
                 placeholderTextColor="#999"
                 autoCapitalize="words"
+                editable={!busy}
               />
             </View>
           )}
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>Email / Логин</Text>
             <TextInput
               style={styles.input}
               value={email}
@@ -83,6 +94,7 @@ export default function AuthScreen() {
               placeholderTextColor="#999"
               keyboardType="email-address"
               autoCapitalize="none"
+              editable={!busy}
             />
           </View>
 
@@ -95,17 +107,30 @@ export default function AuthScreen() {
               placeholder="Введите пароль"
               placeholderTextColor="#999"
               secureTextEntry
+              editable={!busy}
             />
           </View>
 
-          <Pressable style={styles.button} onPress={handleSubmit}>
+          <Pressable
+            style={[styles.button, busy && styles.buttonDisabled]}
+            onPress={handleSubmit}
+            disabled={busy}
+          >
             <Text style={styles.buttonText}>
-              {isLogin ? 'Войти' : 'Зарегистрироваться'}
+              {busy
+                ? 'Загрузка...'
+                : isLogin
+                ? 'Войти'
+                : 'Зарегистрироваться'}
             </Text>
           </Pressable>
         </View>
 
-        <Pressable style={styles.switchButton} onPress={toggleMode}>
+        <Pressable
+          style={styles.switchButton}
+          onPress={toggleMode}
+          disabled={busy}
+        >
           <Text style={styles.switchText}>
             {isLogin
               ? 'Нет аккаунта? Зарегистрироваться'
@@ -118,10 +143,7 @@ export default function AuthScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
+  container: { flex: 1, backgroundColor: '#ffffff' },
   innerContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -140,12 +162,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 32,
   },
-  form: {
-    width: '100%',
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
+  form: { width: '100%' },
+  inputGroup: { marginBottom: 16 },
   label: {
     fontSize: 15,
     fontWeight: '500',
@@ -170,15 +188,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 12,
   },
+  buttonDisabled: { opacity: 0.6 },
   buttonText: {
     color: '#ffffff',
     fontSize: 17,
     fontWeight: '600',
   },
-  switchButton: {
-    marginTop: 24,
-    alignItems: 'center',
-  },
+  switchButton: { marginTop: 24, alignItems: 'center' },
   switchText: {
     color: '#0f7378',
     fontSize: 15,

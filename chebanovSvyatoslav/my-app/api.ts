@@ -1,6 +1,6 @@
 const BASE_URL = 'http://185.233.185.109:8080/api/v1';
 
-// ⚠️ ПОДСТАВЬ СВОЮ ФАМИЛИЮ (как в прошлых постах)
+// ⚠️ ПОДСТАВЬ СВОЮ ФАМИЛИЮ
 export const MY_SURNAME = 'Чебанов';
 
 export type Post = {
@@ -11,8 +11,36 @@ export type Post = {
   updated_at: string;
 };
 
+export type AuthUser = {
+  id: number;
+  username: string;
+};
+
 export function isMine(post: Post): boolean {
   return post.title.toLowerCase().includes(MY_SURNAME.toLowerCase());
+}
+
+// Заглушки авторизации (если на сервере курса нет /auth — работает локально)
+export async function login(
+  username: string,
+  _password: string
+): Promise<{ user: AuthUser; token: string }> {
+  await new Promise((r) => setTimeout(r, 300));
+  return {
+    user: { id: 1, username },
+    token: `mock-token-${Date.now()}`,
+  };
+}
+
+export async function register(
+  username: string,
+  _password: string
+): Promise<{ user: AuthUser; token: string }> {
+  await new Promise((r) => setTimeout(r, 300));
+  return {
+    user: { id: Date.now(), username },
+    token: `mock-token-${Date.now()}`,
+  };
 }
 
 export async function getPosts(): Promise<Post[]> {
@@ -56,5 +84,5 @@ export async function deletePost(id: number): Promise<void> {
     method: 'DELETE',
   });
   if (!res.ok) throw new Error(`Ошибка ${res.status}`);
-  // 204 — тела нет, res.json() НЕ вызываем
+  // 204 — без res.json()
 }
